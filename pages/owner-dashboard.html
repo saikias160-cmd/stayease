@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Owner Dashboard – StayEase</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <style>
+    .prop-img {
+      height: 140px; width: 100%;
+      object-fit: cover;
+      border-radius: 10px 10px 0 0;
+      display: block;
+    }
+    .prop-img-placeholder {
+      height: 140px;
+      background: linear-gradient(135deg, #1E3A8A, #3B82F6);
+      border-radius: 10px 10px 0 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 2.5rem; color: rgba(255,255,255,0.3);
+    }
+    .prop-mini-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      transition: box-shadow .2s, transform .2s;
+      cursor: pointer;
+    }
+    .prop-mini-card:hover { box-shadow: var(--shadow-md); transform: translateY(-2px); }
+    .prop-mini-info { padding: 12px; }
+    .prop-mini-name { font-weight: 700; font-size: 0.9rem; }
+    .prop-mini-meta { font-size: 0.75rem; color: var(--text-muted); margin-top: 4px; display: flex; gap: 12px; }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebarContainer"></div>
+  <div class="main-content">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button class="menu-toggle" onclick="menuToggle()">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <span class="topbar-title" id="greeting">Dashboard</span>
+      </div>
+      <div class="topbar-actions">
+        <a href="properties.html" class="btn btn-primary btn-sm">+ Add Property</a>
+      </div>
+    </div>
+
+    <div class="page-body">
+      <div id="dashboardContent"><div class="loading-overlay"><div class="spinner"></div></div></div>
+    </div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+redirectIfNotAuth();
+const user = getUser();
+if (user && user.role !== 'owner') window.location.href = 'tenant-dashboard.html';
+
+const API_BASE_URL = 'http://localhost:5000';
+
+document.getElementById('sidebarContainer').innerHTML = ownerSidebar();
+setActivePage('dashboard');
+document.getElementById('greeting').textContent = 'Good ' + getTimeOfDay() + ', ' + (user?.name?.split(' ')[0] || 'Owner') + ' 👋';
+
+function getTimeOfDay() {
+  const h = new Date().getHours();
+  return h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening';
+}
+
+function statusBadge(status) {
+  const map = { Paid: 'green', Pending: 'yellow', Overdue: 'red', Partial: 'orange', Open: 'red', 'In Progress': 'orange', Resolved: 'green', Closed: 'gray', Urgent: 'red', High: 'orange', Medium: 'yellow', Low: 'blue' };
+  return `<span class="badge badge-${map[status] || 'gray'}">${status}</span>`;
+}
+
+async function loadDashboard() {
+  try {
+    const [data, properties] = await Promise.all([
+      api('/dashboard/owner'),
+      api('/properties/my')
+    ]);
+    const s = data.stats;
+    const occupancyRate = s.totalRooms ? Math.round((s.occupiedRooms / s.totalRooms) * 100) : 0;
+
+    document.getElementById('dashboardContent').innerHTML = `
+      <!-- Stats -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon blue">${iconBuilding()}</div>
+          <div><div class="stat-value">${s.totalProperties}</div><div class="stat-label">Total Properties</div></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon purple">${iconDoor()}</div>
+          <div><div class="stat-value">${s.totalRooms}</div><div class="stat-label">Total Rooms</div></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon green">${iconUsers()}</div>
+          <div><div class="stat-value">${s.activeTenants}</div><div class="stat-label">Active Tenants</div></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon yellow">${iconCash()}</div>
+          <div><div class="stat-value">${formatCurrency(s.totalRevenue)}</div><div class="stat-label">Total Revenue</div></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon orange">${iconCash()}</div>
+          <div><div class="stat-value">${formatCurrency(s.pendingRent)}</div><div class="stat-label">Pending Rent</div></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon red">${iconWrench()}</div>
+          <div><div class="stat-value">${s.openMaintenance}</div><div class="stat-label">Open Requests</div></div>
+        </div>
+      </div>
+
+      <!-- Properties with images -->
+      ${properties.length ? `
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header">
+          <span class="card-title">My Properties</span>
+          <a href="properties.html" class="btn btn-secondary btn-sm">Manage All</a>
+        </div>
+        <div class="card-body">
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px">
+            ${properties.map(p => `
+              <div class="prop-mini-card" onclick="window.location.href='rooms.html?property=${p._id}'">
+                ${p.images && p.images.length
+                  ? `<img src="${API_BASE_URL}${p.images[0]}" class="prop-img" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
+                  : ''}
+                <div class="prop-img-placeholder" style="${p.images && p.images.length ? 'display:none' : 'display:flex'}">🏢</div>
+                <div class="prop-mini-info">
+                  <div class="prop-mini-name">${p.name}</div>
+                  <div style="font-size:0.72rem;color:var(--text-muted)">${p.type} · ${p.address?.city || ''}</div>
+                  <div class="prop-mini-meta">
+                    <span>🚪 ${p.totalRooms} rooms</span>
+                    <span style="color:var(--success)">✓ ${p.availableRooms} free</span>
+                  </div>
+                </div>
+              </div>`).join('')}
+          </div>
+        </div>
+      </div>` : ''}
+
+      <!-- Occupancy + Revenue -->
+      <div class="grid-2" style="margin-bottom:20px">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Occupancy</span>
+            <span style="font-size:1.5rem;font-weight:800;color:var(--primary)">${occupancyRate}%</span>
+          </div>
+          <div class="card-body">
+            <div style="display:flex;justify-content:space-between;font-size:0.8rem;color:var(--text-muted);margin-bottom:8px">
+              <span>Occupied: <strong style="color:var(--text)">${s.occupiedRooms}</strong></span>
+              <span>Available: <strong style="color:var(--success)">${s.availableRooms}</strong></span>
+            </div>
+            <div class="progress-bar"><div class="progress-fill" style="width:${occupancyRate}%"></div></div>
+            <div style="margin-top:16px;display:flex;flex-direction:column;gap:8px">
+              <div style="display:flex;justify-content:space-between;font-size:0.85rem">
+                <span style="color:var(--text-muted)">Total rooms</span><strong>${s.totalRooms}</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:0.85rem">
+                <span style="color:var(--text-muted)">Active tenants</span><strong>${s.activeTenants}</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Revenue Overview</span></div>
+          <div class="card-body">
+            <div style="display:flex;flex-direction:column;gap:14px">
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;background:#ECFDF5;border-radius:8px">
+                <span style="font-size:0.85rem;font-weight:600;color:#065F46">✅ Collected</span>
+                <span style="font-weight:800;color:#065F46;font-size:1.1rem">${formatCurrency(s.totalRevenue)}</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;background:#FFFBEB;border-radius:8px">
+                <span style="font-size:0.85rem;font-weight:600;color:#92400E">⏳ Pending</span>
+                <span style="font-weight:800;color:#92400E;font-size:1.1rem">${formatCurrency(s.pendingRent)}</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;background:#FEF2F2;border-radius:8px">
+                <span style="font-size:0.85rem;font-weight:600;color:#991B1B">🔴 Overdue</span>
+                <span style="font-weight:800;color:#991B1B;font-size:1.1rem">${formatCurrency(s.overdueRent)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent payments + maintenance -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Recent Payments</span>
+            <a href="payments.html" class="btn btn-secondary btn-sm">View All</a>
+          </div>
+          <div class="table-wrapper">
+            <table>
+              <thead><tr><th>Tenant</th><th>Room</th><th>Amount</th><th>Status</th></tr></thead>
+              <tbody>
+                ${data.recentPayments.length
+                  ? data.recentPayments.map(p => `
+                    <tr>
+                      <td>${p.tenant?.user?.name || '—'}</td>
+                      <td>${p.room?.roomNumber || '—'}</td>
+                      <td style="font-weight:600">${formatCurrency(p.amount)}</td>
+                      <td>${statusBadge(p.status)}</td>
+                    </tr>`).join('')
+                  : '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:24px">No payments recorded yet</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Open Maintenance</span>
+            <a href="maintenance.html" class="btn btn-secondary btn-sm">View All</a>
+          </div>
+          <div class="table-wrapper">
+            <table>
+              <thead><tr><th>Issue</th><th>Room</th><th>Priority</th></tr></thead>
+              <tbody>
+                ${data.pendingMaintenance.length
+                  ? data.pendingMaintenance.map(m => `
+                    <tr>
+                      <td>${m.title}</td>
+                      <td>${m.room?.roomNumber || '—'}</td>
+                      <td>${statusBadge(m.priority)}</td>
+                    </tr>`).join('')
+                  : '<tr><td colspan="3" style="text-align:center;color:var(--text-muted);padding:24px">No open requests 🎉</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    document.getElementById('dashboardContent').innerHTML = `<div class="alert alert-danger">${err.message}</div>`;
+  }
+}
+
+loadDashboard();
+</script>
+</body>
+</html>

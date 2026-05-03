@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Rooms – StayEase</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebarContainer"></div>
+  <div class="main-content">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button class="menu-toggle" onclick="menuToggle()">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <span class="topbar-title">Rooms</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-primary" onclick="openModal()">+ Add Room</button>
+      </div>
+    </div>
+    <div class="page-body">
+      <div class="filters-bar">
+        <select class="filter-select" id="propertyFilter" onchange="loadRooms()">
+          <option value="">All Properties</option>
+        </select>
+        <select class="filter-select" id="statusFilter" onchange="loadRooms()">
+          <option value="">All Status</option>
+          <option>Available</option><option>Occupied</option><option>Maintenance</option><option>Reserved</option>
+        </select>
+      </div>
+      <div class="card">
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr><th>Room No.</th><th>Property</th><th>Type</th><th>Floor</th><th>Rent</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="roomsBody"><tr><td colspan="7" style="text-align:center;padding:40px;"><div class="spinner" style="margin:0 auto"></div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="modalTitle">Add Room</span>
+      <button class="btn-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>Property *</label>
+        <select id="rProperty" required></select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Room Number *</label>
+          <input type="text" id="rNumber" placeholder="e.g. 101, A-1"/>
+        </div>
+        <div class="form-group">
+          <label>Type *</label>
+          <select id="rType">
+            <option>Single</option><option>Double</option><option>Triple</option><option>Dormitory</option><option>Studio</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Floor</label>
+          <input type="number" id="rFloor" value="1" min="0"/>
+        </div>
+        <div class="form-group">
+          <label>Capacity</label>
+          <input type="number" id="rCapacity" value="1" min="1"/>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Monthly Rent (₹) *</label>
+          <input type="number" id="rRent" placeholder="8000"/>
+        </div>
+        <div class="form-group">
+          <label>Deposit (₹)</label>
+          <input type="number" id="rDeposit" placeholder="16000"/>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Status</label>
+        <select id="rStatus">
+          <option>Available</option><option>Occupied</option><option>Maintenance</option><option>Reserved</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Amenities (comma separated)</label>
+        <input type="text" id="rAmenities" placeholder="AC, Attached Bath, Balcony..."/>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveRoom()" id="saveBtn">Save Room</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+redirectIfNotAuth();
+document.getElementById('sidebarContainer').innerHTML = ownerSidebar();
+setActivePage('rooms');
+
+let properties = [];
+let editingId = null;
+
+const urlParams = new URLSearchParams(window.location.search);
+const presetProperty = urlParams.get('property');
+
+const statusBadgeMap = { Available: 'green', Occupied: 'red', Maintenance: 'orange', Reserved: 'yellow' };
+function statusBadge(s) { return `<span class="badge badge-${statusBadgeMap[s] || 'gray'}">${s}</span>`; }
+
+async function init() {
+  properties = await api('/properties/my');
+  const sel = document.getElementById('propertyFilter');
+  const rSel = document.getElementById('rProperty');
+  properties.forEach(p => {
+    sel.innerHTML += `<option value="${p._id}">${p.name}</option>`;
+    rSel.innerHTML += `<option value="${p._id}">${p.name}</option>`;
+  });
+  if (presetProperty) sel.value = presetProperty;
+  loadRooms();
+}
+
+async function loadRooms() {
+  const property = document.getElementById('propertyFilter').value;
+  const status = document.getElementById('statusFilter').value;
+  let url = '/rooms?';
+  if (property) url += `property=${property}&`;
+  if (status) url += `status=${status}`;
+  try {
+    const rooms = await api(url);
+    const tbody = document.getElementById('roomsBody');
+    if (!rooms.length) {
+      tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">${iconDoor()}<h3>No rooms found</h3><p>Add rooms to your properties.</p></div></td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rooms.map(r => `
+      <tr>
+        <td><strong>${r.roomNumber}</strong></td>
+        <td>${r.property?.name || '—'}</td>
+        <td>${r.type}</td>
+        <td>Floor ${r.floor}</td>
+        <td style="font-weight:600">${formatCurrency(r.rent)}<span style="font-size:0.75rem;color:var(--text-muted)">/mo</span></td>
+        <td>${statusBadge(r.status)}</td>
+        <td>
+          <button class="btn btn-secondary btn-sm" onclick="editRoom('${r._id}')">Edit</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteRoom('${r._id}')">Delete</button>
+        </td>
+      </tr>`).join('');
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+function openModal(id = null) {
+  editingId = id;
+  document.getElementById('modalTitle').textContent = id ? 'Edit Room' : 'Add Room';
+  if (!id) {
+    document.getElementById('rNumber').value = '';
+    document.getElementById('rFloor').value = 1;
+    document.getElementById('rCapacity').value = 1;
+    document.getElementById('rRent').value = '';
+    document.getElementById('rDeposit').value = '';
+    document.getElementById('rAmenities').value = '';
+    document.getElementById('rStatus').value = 'Available';
+    document.getElementById('rType').value = 'Single';
+    if (presetProperty) document.getElementById('rProperty').value = presetProperty;
+  }
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function closeModal() { document.getElementById('modalOverlay').classList.remove('open'); editingId = null; }
+
+async function editRoom(id) {
+  try {
+    const r = await api(`/rooms/${id}`);
+    document.getElementById('rProperty').value = r.property?._id || r.property || '';
+    document.getElementById('rNumber').value = r.roomNumber;
+    document.getElementById('rType').value = r.type;
+    document.getElementById('rFloor').value = r.floor;
+    document.getElementById('rCapacity').value = r.capacity;
+    document.getElementById('rRent').value = r.rent;
+    document.getElementById('rDeposit').value = r.deposit;
+    document.getElementById('rStatus').value = r.status;
+    document.getElementById('rAmenities').value = (r.amenities || []).join(', ');
+    openModal(id);
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function saveRoom() {
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+  const body = {
+    property: document.getElementById('rProperty').value,
+    roomNumber: document.getElementById('rNumber').value,
+    type: document.getElementById('rType').value,
+    floor: Number(document.getElementById('rFloor').value),
+    capacity: Number(document.getElementById('rCapacity').value),
+    rent: Number(document.getElementById('rRent').value),
+    deposit: Number(document.getElementById('rDeposit').value),
+    status: document.getElementById('rStatus').value,
+    amenities: document.getElementById('rAmenities').value.split(',').map(s => s.trim()).filter(Boolean)
+  };
+  try {
+    if (editingId) await api(`/rooms/${editingId}`, { method: 'PUT', body });
+    else await api('/rooms', { method: 'POST', body });
+    showToast(editingId ? 'Room updated!' : 'Room added!');
+    closeModal();
+    loadRooms();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = 'Save Room'; }
+}
+
+async function deleteRoom(id) {
+  if (!confirm('Delete this room?')) return;
+  try {
+    await api(`/rooms/${id}`, { method: 'DELETE' });
+    showToast('Room deleted.');
+    loadRooms();
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+document.getElementById('modalOverlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeModal(); });
+init();
+</script>
+</body>
+</html>

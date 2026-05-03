@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Enquiries – StayEase</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <style>
+    .enquiry-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 14px;
+      transition: box-shadow .2s;
+    }
+    .enquiry-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+    .enquiry-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 10px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .enquiry-name { font-weight: 700; font-size: 1rem; }
+    .enquiry-meta { font-size: 0.82rem; color: var(--text-muted); margin-top: 2px; }
+    .enquiry-property {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--primary);
+      background: rgba(37,99,235,0.08);
+      padding: 3px 10px;
+      border-radius: 99px;
+    }
+    .enquiry-message {
+      font-size: 0.9rem;
+      color: var(--text);
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin: 10px 0;
+      line-height: 1.6;
+      border-left: 3px solid var(--border);
+    }
+    .enquiry-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .enquiry-contact { font-size: 0.82rem; color: var(--text-muted); display: flex; gap: 14px; flex-wrap: wrap; }
+    .enquiry-contact span { display: flex; align-items: center; gap: 4px; }
+    .status-select {
+      font-size: 0.8rem;
+      padding: 5px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--card-bg);
+      color: var(--text);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .filter-bar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .filter-bar select, .filter-bar input {
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--card-bg);
+      color: var(--text);
+      font-size: 0.875rem;
+      font-family: inherit;
+    }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebarContainer"></div>
+  <div class="main-content">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button class="menu-toggle" onclick="menuToggle()">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <span class="topbar-title">Enquiries</span>
+      </div>
+      <div id="enquiryCount" style="font-size:0.85rem;color:var(--text-muted)"></div>
+    </div>
+
+    <div class="page-body">
+      <div class="filter-bar">
+        <select id="statusFilter" onchange="applyFilter()">
+          <option value="">All Status</option>
+          <option value="New">New</option>
+          <option value="Seen">Seen</option>
+          <option value="Replied">Replied</option>
+        </select>
+        <input type="text" id="searchFilter" placeholder="Search by name or property..." oninput="applyFilter()" style="flex:1;min-width:180px;max-width:320px"/>
+      </div>
+
+      <div id="enquiriesList"><div class="loading-overlay"><div class="spinner"></div></div></div>
+    </div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+redirectIfNotAuth();
+const user = getUser();
+if (user && user.role !== 'owner') window.location.href = 'tenant-dashboard.html';
+
+document.getElementById('sidebarContainer').innerHTML = ownerSidebar();
+setActivePage('enquiries');
+
+let allEnquiries = [];
+
+const statusColors = { New: 'red', Seen: 'orange', Replied: 'green' };
+function badge(s) {
+  return `<span class="badge badge-${statusColors[s] || 'gray'}">${s}</span>`;
+}
+
+function formatDate(d) {
+  return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+async function loadEnquiries() {
+  try {
+    allEnquiries = await api('/enquiries');
+    render(allEnquiries);
+  } catch (err) {
+    document.getElementById('enquiriesList').innerHTML = `<div class="alert alert-danger">${err.message}</div>`;
+  }
+}
+
+function applyFilter() {
+  const status = document.getElementById('statusFilter').value;
+  const search = document.getElementById('searchFilter').value.toLowerCase();
+  const filtered = allEnquiries.filter(e => {
+    const matchStatus = !status || e.status === status;
+    const matchSearch = !search ||
+      e.name.toLowerCase().includes(search) ||
+      (e.property?.name || '').toLowerCase().includes(search) ||
+      e.email.toLowerCase().includes(search);
+    return matchStatus && matchSearch;
+  });
+  render(filtered);
+}
+
+function render(enquiries) {
+  const el = document.getElementById('enquiriesList');
+  const newCount = allEnquiries.filter(e => e.status === 'New').length;
+  document.getElementById('enquiryCount').textContent =
+    `${allEnquiries.length} total · ${newCount} new`;
+
+  if (!enquiries.length) {
+    el.innerHTML = `
+      <div class="empty-state">
+        ${iconMail()}
+        <h3>No Enquiries Found</h3>
+        <p>Enquiries from prospective tenants will appear here.</p>
+      </div>`;
+    return;
+  }
+
+  el.innerHTML = enquiries.map(e => `
+    <div class="enquiry-card" id="card-${e._id}">
+      <div class="enquiry-header">
+        <div>
+          <div class="enquiry-name">${e.name} ${badge(e.status)}</div>
+          <div class="enquiry-meta">📅 ${formatDate(e.createdAt)}</div>
+        </div>
+        <span class="enquiry-property">🏠 ${e.property?.name || 'Unknown Property'}</span>
+      </div>
+      <div class="enquiry-message">${e.message}</div>
+      <div class="enquiry-footer">
+        <div class="enquiry-contact">
+          <span>✉️ <a href="mailto:${e.email}" style="color:var(--primary)">${e.email}</a></span>
+          ${e.phone ? `<span>📞 <a href="tel:${e.phone}" style="color:var(--primary)">${e.phone}</a></span>` : ''}
+        </div>
+        <select class="status-select" onchange="updateStatus('${e._id}', this.value)">
+          <option value="New"    ${e.status === 'New'     ? 'selected' : ''}>New</option>
+          <option value="Seen"   ${e.status === 'Seen'    ? 'selected' : ''}>Seen</option>
+          <option value="Replied"${e.status === 'Replied' ? 'selected' : ''}>Replied</option>
+        </select>
+      </div>
+    </div>`).join('');
+}
+
+async function updateStatus(id, status) {
+  try {
+    await api(`/enquiries/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+    const e = allEnquiries.find(e => e._id === id);
+    if (e) e.status = status;
+    // Update just the badge in that card without full re-render
+    const card = document.getElementById(`card-${id}`);
+    if (card) {
+      const nameEl = card.querySelector('.enquiry-name');
+      nameEl.innerHTML = `${e.name} ${badge(status)}`;
+    }
+    showToast('Status updated', 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+function iconMail() {
+  return `<svg width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" style="color:var(--text-muted);margin-bottom:16px"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>`;
+}
+
+loadEnquiries();
+</script>
+</body>
+</html>

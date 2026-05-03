@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Properties – StayEase</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <style>
+    .img-upload-area {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+      overflow: hidden;
+    }
+    .img-upload-area:hover { border-color: var(--primary); background: var(--primary-light); }
+    .img-upload-area input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+    .img-upload-area .upload-icon { font-size: 2rem; margin-bottom: 8px; }
+    .img-upload-area p { font-size: 0.85rem; color: var(--text-muted); margin: 0; }
+    .img-upload-area strong { color: var(--primary); font-size: 0.875rem; }
+
+    .image-preview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .img-thumb {
+      position: relative;
+      height: 80px;
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--bg);
+    }
+    .img-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .img-thumb .remove-img {
+      position: absolute; top: 4px; right: 4px;
+      background: rgba(0,0,0,0.6); color: #fff;
+      border: none; border-radius: 50%;
+      width: 20px; height: 20px; font-size: 0.75rem;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+    }
+    .prop-img-display {
+      height: 180px; width: 100%;
+      object-fit: cover;
+      border-radius: 0;
+    }
+    .prop-img-placeholder {
+      height: 180px;
+      background: linear-gradient(135deg, #1E40AF, #3B82F6);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 3rem; color: rgba(255,255,255,0.3);
+    }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebarContainer"></div>
+  <div class="main-content">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button class="menu-toggle" onclick="menuToggle()">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <span class="topbar-title">My Properties</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-primary" onclick="openModal()">+ Add Property</button>
+      </div>
+    </div>
+    <div class="page-body">
+      <div id="propertiesGrid"><div class="loading-overlay"><div class="spinner"></div></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Property Modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal" style="max-width:600px">
+    <div class="modal-header">
+      <span class="modal-title" id="modalTitle">Add Property</span>
+      <button class="btn-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group">
+          <label>Property Name *</label>
+          <input type="text" id="pName" placeholder="e.g. Green Valley PG" required/>
+        </div>
+        <div class="form-group">
+          <label>Type *</label>
+          <select id="pType" required>
+            <option value="">Select type</option>
+            <option>PG</option><option>Apartment</option><option>Villa</option><option>Studio</option><option>Hostel</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Street Address</label>
+        <input type="text" id="pStreet" placeholder="Street / Area / Locality"/>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>City *</label>
+          <input type="text" id="pCity" placeholder="City" required/>
+        </div>
+        <div class="form-group">
+          <label>State</label>
+          <input type="text" id="pState" placeholder="State"/>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Pincode</label>
+          <input type="text" id="pPincode" placeholder="PIN code"/>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <textarea id="pDesc" placeholder="Describe the property, its surroundings, and key features..."></textarea>
+      </div>
+      <div class="form-group">
+        <label>Amenities <span style="color:var(--text-muted);font-weight:400">(comma separated)</span></label>
+        <input type="text" id="pAmenities" placeholder="WiFi, AC, Parking, CCTV, Gym, Laundry..."/>
+      </div>
+      <div class="form-group">
+        <label>House Rules <span style="color:var(--text-muted);font-weight:400">(comma separated)</span></label>
+        <input type="text" id="pRules" placeholder="No smoking, No pets, No loud music after 10 PM..."/>
+      </div>
+
+      <!-- Image Upload -->
+      <div class="form-group">
+        <label>Property Photos</label>
+        <div class="img-upload-area" id="uploadArea">
+          <input type="file" id="imageInput" accept="image/*" multiple onchange="handleImageSelect(event)"/>
+          <div class="upload-icon">📸</div>
+          <strong>Click to upload photos</strong>
+          <p>JPG, PNG, WebP · Max 5MB each</p>
+        </div>
+        <div class="image-preview-grid" id="imagePreviewGrid"></div>
+        <div id="uploadProgress" style="display:none;margin-top:8px">
+          <div class="progress-bar"><div class="progress-fill" id="uploadFill" style="width:0%"></div></div>
+          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px" id="uploadStatus">Uploading...</div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveProperty()" id="saveBtn">Save Property</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+redirectIfNotAuth();
+document.getElementById('sidebarContainer').innerHTML = ownerSidebar();
+setActivePage('properties');
+
+const API_BASE_URL = 'http://localhost:5000';
+let editingId = null;
+let uploadedImages = []; // array of server image URLs
+
+async function loadProperties() {
+  try {
+    const props = await api('/properties/my');
+    const grid = document.getElementById('propertiesGrid');
+    if (!props.length) {
+      grid.innerHTML = `<div class="empty-state">
+        <svg width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <h3>No properties yet</h3>
+        <p>Add your first property to start managing rooms and tenants.</p>
+        <button class="btn btn-primary" style="margin-top:16px" onclick="openModal()">+ Add Property</button>
+      </div>`;
+      return;
+    }
+    grid.innerHTML = `<div class="grid-3">${props.map(p => `
+      <div class="property-card">
+        ${p.images && p.images.length
+          ? `<img src="${API_BASE_URL}${p.images[0]}" class="prop-img-display" onerror="this.parentElement.innerHTML='<div class=prop-img-placeholder>🏢</div>'">`
+          : `<div class="prop-img-placeholder">🏢</div>`}
+        <div class="property-info">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start">
+            <div class="property-name">${p.name}</div>
+            <span class="badge badge-blue" style="flex-shrink:0;margin-left:8px">${p.type}</span>
+          </div>
+          <div class="property-address">📍 ${[p.address?.street, p.address?.city, p.address?.state].filter(Boolean).join(', ')}</div>
+          <div class="property-meta">
+            <span>🚪 ${p.totalRooms} rooms total</span>
+            <span style="color:var(--success);font-weight:600">✓ ${p.availableRooms} available</span>
+          </div>
+          ${p.amenities?.length ? `<div style="margin-top:8px">${p.amenities.slice(0,3).map(a => `<span class="tag">${a}</span>`).join('')}${p.amenities.length > 3 ? `<span class="tag">+${p.amenities.length-3} more</span>` : ''}</div>` : ''}
+          ${p.images?.length ? `<div style="font-size:0.75rem;color:var(--text-muted);margin-top:6px">📷 ${p.images.length} photo${p.images.length > 1 ? 's' : ''}</div>` : ''}
+        </div>
+        <div class="property-actions">
+          <a href="rooms.html?property=${p._id}" class="btn btn-secondary btn-sm">🚪 Rooms</a>
+          <button class="btn btn-secondary btn-sm" onclick="editProperty('${p._id}')">✏️ Edit</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteProperty('${p._id}','${p.name}')">🗑️</button>
+        </div>
+      </div>`).join('')}</div>`;
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+function openModal(id = null) {
+  editingId = id;
+  uploadedImages = [];
+  document.getElementById('modalTitle').textContent = id ? 'Edit Property' : 'Add Property';
+  if (!id) {
+    document.getElementById('pName').value = '';
+    document.getElementById('pType').value = '';
+    document.getElementById('pStreet').value = '';
+    document.getElementById('pCity').value = '';
+    document.getElementById('pState').value = '';
+    document.getElementById('pPincode').value = '';
+    document.getElementById('pDesc').value = '';
+    document.getElementById('pAmenities').value = '';
+    document.getElementById('pRules').value = '';
+  }
+  document.getElementById('imagePreviewGrid').innerHTML = '';
+  document.getElementById('imageInput').value = '';
+  document.getElementById('uploadProgress').style.display = 'none';
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('modalOverlay').classList.remove('open');
+  editingId = null;
+}
+
+async function editProperty(id) {
+  try {
+    const p = await api(`/properties/${id}`);
+    document.getElementById('pName').value = p.name || '';
+    document.getElementById('pType').value = p.type || '';
+    document.getElementById('pStreet').value = p.address?.street || '';
+    document.getElementById('pCity').value = p.address?.city || '';
+    document.getElementById('pState').value = p.address?.state || '';
+    document.getElementById('pPincode').value = p.address?.pincode || '';
+    document.getElementById('pDesc').value = p.description || '';
+    document.getElementById('pAmenities').value = (p.amenities || []).join(', ');
+    document.getElementById('pRules').value = (p.rules || []).join(', ');
+    uploadedImages = p.images || [];
+    renderExistingImages();
+    openModal(id);
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+function renderExistingImages() {
+  const grid = document.getElementById('imagePreviewGrid');
+  grid.innerHTML = uploadedImages.map((url, i) => `
+    <div class="img-thumb">
+      <img src="${API_BASE_URL}${url}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%22100%22><rect width=%22100%22 height=%22100%22 fill=%22%23f1f5f9%22/><text x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 fill=%22%2394a3b8%22>Error</text></svg>'">
+      <button class="remove-img" onclick="removeImage(${i})">✕</button>
+    </div>`).join('');
+}
+
+function removeImage(index) {
+  uploadedImages.splice(index, 1);
+  renderExistingImages();
+}
+
+async function handleImageSelect(event) {
+  const files = Array.from(event.target.files);
+  if (!files.length) return;
+
+  const progressDiv = document.getElementById('uploadProgress');
+  const progressFill = document.getElementById('uploadFill');
+  const progressStatus = document.getElementById('uploadStatus');
+  progressDiv.style.display = 'block';
+
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    progressStatus.textContent = `Uploading ${i + 1} of ${files.length}: ${file.name}`;
+    progressFill.style.width = `${Math.round((i / files.length) * 100)}%`;
+
+    try {
+      const token = getToken();
+      const formData = new FormData();
+      formData.append('image', file);
+
+      const res = await fetch(`${API_BASE_URL}/api/properties/upload-image`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Upload failed');
+      uploadedImages.push(data.imageUrl);
+    } catch (err) {
+      showToast(`Failed to upload ${file.name}: ${err.message}`, 'error');
+    }
+  }
+
+  progressFill.style.width = '100%';
+  progressStatus.textContent = `✅ ${files.length} photo${files.length > 1 ? 's' : ''} uploaded`;
+  setTimeout(() => { progressDiv.style.display = 'none'; }, 2000);
+
+  renderExistingImages();
+  document.getElementById('imageInput').value = '';
+}
+
+async function saveProperty() {
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+
+  const body = {
+    name: document.getElementById('pName').value.trim(),
+    type: document.getElementById('pType').value,
+    address: {
+      street: document.getElementById('pStreet').value.trim(),
+      city: document.getElementById('pCity').value.trim(),
+      state: document.getElementById('pState').value.trim(),
+      pincode: document.getElementById('pPincode').value.trim()
+    },
+    description: document.getElementById('pDesc').value.trim(),
+    amenities: document.getElementById('pAmenities').value.split(',').map(s => s.trim()).filter(Boolean),
+    rules: document.getElementById('pRules').value.split(',').map(s => s.trim()).filter(Boolean),
+    images: uploadedImages
+  };
+
+  if (!body.name || !body.type || !body.address.city) {
+    showToast('Please fill in Property Name, Type and City.', 'error');
+    btn.disabled = false; btn.textContent = 'Save Property';
+    return;
+  }
+
+  try {
+    if (editingId) await api(`/properties/${editingId}`, { method: 'PUT', body });
+    else await api('/properties', { method: 'POST', body });
+    showToast(editingId ? '✅ Property updated!' : '✅ Property added!');
+    closeModal();
+    loadProperties();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = 'Save Property'; }
+}
+
+async function deleteProperty(id, name) {
+  if (!confirm(`Delete property "${name}"? This cannot be undone.`)) return;
+  try {
+    await api(`/properties/${id}`, { method: 'DELETE' });
+    showToast('Property deleted.');
+    loadProperties();
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+document.getElementById('modalOverlay').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeModal();
+});
+
+loadProperties();
+</script>
+</body>
+</html>

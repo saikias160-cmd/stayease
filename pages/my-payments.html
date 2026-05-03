@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>My Payments – StayEase</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebarContainer"></div>
+  <div class="main-content">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button class="menu-toggle" onclick="menuToggle()">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <span class="topbar-title">My Payments</span>
+      </div>
+    </div>
+    <div class="page-body">
+      <div class="filters-bar">
+        <select class="filter-select" id="statusFilter" onchange="loadPayments()">
+          <option value="">All Status</option>
+          <option>Paid</option><option>Pending</option><option>Overdue</option>
+        </select>
+      </div>
+      <div id="summaryCards" style="margin-bottom:20px"></div>
+      <div class="card">
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr><th>Month</th><th>Amount</th><th>Type</th><th>Method</th><th>Date</th><th>Txn ID</th><th>Status</th></tr>
+            </thead>
+            <tbody id="paymentsBody"><tr><td colspan="7" style="text-align:center;padding:40px;"><div class="spinner" style="margin:0 auto"></div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+redirectIfNotAuth();
+document.getElementById('sidebarContainer').innerHTML = tenantSidebar();
+setActivePage('my-payments');
+
+const statusMap = { Paid: 'green', Pending: 'yellow', Overdue: 'red', Partial: 'orange' };
+function badge(s) { return `<span class="badge badge-${statusMap[s] || 'gray'}">${s}</span>`; }
+
+async function loadPayments() {
+  const status = document.getElementById('statusFilter').value;
+  let url = '/payments?' + (status ? `status=${status}` : '');
+  try {
+    const payments = await api(url);
+
+    const totalPaid = payments.filter(p => p.status === 'Paid').reduce((s, p) => s + p.amount, 0);
+    const totalPending = payments.filter(p => p.status === 'Pending').reduce((s, p) => s + p.amount, 0);
+    const totalOverdue = payments.filter(p => p.status === 'Overdue').reduce((s, p) => s + p.amount, 0);
+
+    document.getElementById('summaryCards').innerHTML = `
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-icon green">${iconCash()}</div><div><div class="stat-value">${formatCurrency(totalPaid)}</div><div class="stat-label">Total Paid</div></div></div>
+        <div class="stat-card"><div class="stat-icon orange">${iconCash()}</div><div><div class="stat-value">${formatCurrency(totalPending)}</div><div class="stat-label">Pending</div></div></div>
+        <div class="stat-card"><div class="stat-icon red">${iconCash()}</div><div><div class="stat-value">${formatCurrency(totalOverdue)}</div><div class="stat-label">Overdue</div></div></div>
+      </div>`;
+
+    const tbody = document.getElementById('paymentsBody');
+    if (!payments.length) {
+      tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">${iconCash()}<h3>No payment records</h3></div></td></tr>`;
+      return;
+    }
+    tbody.innerHTML = payments.map(p => `
+      <tr>
+        <td>${p.month || '—'}</td>
+        <td style="font-weight:700;color:var(--primary)">${formatCurrency(p.amount)}</td>
+        <td>${p.type}</td>
+        <td>${p.paymentMethod}</td>
+        <td>${formatDate(p.paymentDate)}</td>
+        <td style="font-size:0.78rem;color:var(--text-muted)">${p.transactionId || '—'}</td>
+        <td>${badge(p.status)}</td>
+      </tr>`).join('');
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+loadPayments();
+</script>
+</body>
+</html>

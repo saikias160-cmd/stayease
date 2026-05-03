@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Maintenance – StayEase</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebarContainer"></div>
+  <div class="main-content">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button class="menu-toggle" onclick="menuToggle()">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <span class="topbar-title">Maintenance Requests</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-primary" onclick="openModal()">+ New Request</button>
+      </div>
+    </div>
+    <div class="page-body">
+      <div class="filters-bar">
+        <select class="filter-select" id="statusFilter" onchange="loadRequests()">
+          <option value="">All Status</option>
+          <option>Open</option><option>In Progress</option><option>Resolved</option><option>Closed</option>
+        </select>
+      </div>
+      <div id="requestsContainer"><div class="loading-overlay"><div class="spinner"></div></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- New Request Modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">New Maintenance Request</span>
+      <button class="btn-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>Title *</label>
+        <input type="text" id="mTitle" placeholder="e.g. Leaking tap in bathroom"/>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Category *</label>
+          <select id="mCategory">
+            <option>Plumbing</option><option>Electrical</option><option>Carpentry</option>
+            <option>Cleaning</option><option>Appliance</option><option>Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Priority *</label>
+          <select id="mPriority">
+            <option>Low</option><option selected>Medium</option><option>High</option><option>Urgent</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Description *</label>
+        <textarea id="mDesc" placeholder="Describe the issue in detail..." style="min-height:100px"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="submitRequest()" id="saveBtn">Submit Request</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+redirectIfNotAuth();
+document.getElementById('sidebarContainer').innerHTML = tenantSidebar();
+setActivePage('my-maintenance');
+
+const statusMap = { Open: 'red', 'In Progress': 'orange', Resolved: 'green', Closed: 'gray' };
+const priorityMap = { Urgent: 'red', High: 'orange', Medium: 'yellow', Low: 'blue' };
+function badge(s, map) { return `<span class="badge badge-${map[s] || 'gray'}">${s}</span>`; }
+
+async function loadRequests() {
+  const status = document.getElementById('statusFilter').value;
+  let url = '/maintenance?' + (status ? `status=${status}` : '');
+  try {
+    const requests = await api(url);
+    const container = document.getElementById('requestsContainer');
+    if (!requests.length) {
+      container.innerHTML = `<div class="empty-state">${iconWrench()}<h3>No requests yet</h3><p>Submit a maintenance request if something needs fixing.</p><button class="btn btn-primary" style="margin-top:16px" onclick="openModal()">+ New Request</button></div>`;
+      return;
+    }
+    container.innerHTML = `<div style="display:flex;flex-direction:column;gap:12px;">
+      ${requests.map(r => `
+        <div class="card">
+          <div class="card-body" style="padding:20px">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+              <div style="flex:1">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+                  <strong style="font-size:1rem">${r.title}</strong>
+                  ${badge(r.status, statusMap)}
+                  ${badge(r.priority, priorityMap)}
+                  <span class="badge badge-blue">${r.category}</span>
+                </div>
+                <p style="font-size:0.875rem;color:var(--text-muted);margin-bottom:8px">${r.description}</p>
+                <div style="font-size:0.78rem;color:var(--text-muted)">
+                  Submitted: ${formatDate(r.createdAt)}
+                  ${r.resolvedAt ? ' · Resolved: ' + formatDate(r.resolvedAt) : ''}
+                </div>
+                ${r.ownerNotes ? `<div style="margin-top:10px;background:var(--bg);padding:10px 12px;border-radius:8px;font-size:0.8rem"><strong>Owner's Note:</strong> ${r.ownerNotes}</div>` : ''}
+              </div>
+            </div>
+          </div>
+        </div>`).join('')}
+    </div>`;
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+function openModal() {
+  document.getElementById('mTitle').value = '';
+  document.getElementById('mDesc').value = '';
+  document.getElementById('mCategory').value = 'Plumbing';
+  document.getElementById('mPriority').value = 'Medium';
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function closeModal() { document.getElementById('modalOverlay').classList.remove('open'); }
+
+async function submitRequest() {
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true; btn.textContent = 'Submitting...';
+  try {
+    await api('/maintenance', {
+      method: 'POST',
+      body: {
+        title: document.getElementById('mTitle').value,
+        category: document.getElementById('mCategory').value,
+        priority: document.getElementById('mPriority').value,
+        description: document.getElementById('mDesc').value
+      }
+    });
+    showToast('Request submitted!');
+    closeModal();
+    loadRequests();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = 'Submit Request'; }
+}
+
+document.getElementById('modalOverlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeModal(); });
+loadRequests();
+</script>
+</body>
+</html>

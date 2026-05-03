@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Browse PGs – StayEase</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <style>
+    body { background: var(--bg); }
+    .listings-header {
+      background: linear-gradient(135deg, #0F172A, #1E3A8A);
+      padding: 48px 40px 40px;
+      color: #fff;
+    }
+    .listings-header h1 { font-family: 'Fraunces', serif; font-size: 2rem; margin-bottom: 8px; letter-spacing: -0.5px; }
+    .listings-header p { color: rgba(255,255,255,0.65); margin-bottom: 24px; }
+    .search-bar {
+      display: flex; gap: 10px; flex-wrap: wrap;
+      max-width: 700px;
+    }
+    .search-bar input, .search-bar select {
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: #fff;
+      padding: 11px 16px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+    .search-bar input::placeholder { color: rgba(255,255,255,0.5); }
+    .search-bar input { flex: 1; min-width: 200px; }
+    .btn-search {
+      background: var(--primary); color: #fff; border: none;
+      padding: 11px 24px; border-radius: 8px; font-weight: 700;
+      cursor: pointer; font-family: inherit; font-size: 0.9rem;
+      transition: background .2s;
+    }
+    .btn-search:hover { background: var(--primary-dark); }
+    .listings-body { padding: 32px 40px; max-width: 1200px; margin: 0 auto; }
+    .result-count { font-size: 0.875rem; color: var(--text-muted); margin-bottom: 20px; font-weight: 500; }
+    .nav-top { background: #0F172A; padding: 14px 40px; display: flex; justify-content: space-between; align-items: center; }
+    .nav-logo { font-family: 'Fraunces', serif; color: #fff; font-size: 1.2rem; text-decoration: none; }
+    .nav-logo span { color: #F59E0B; }
+    .nav-auth { display: flex; gap: 10px; }
+
+    .detail-modal-content { padding: 0; }
+    .detail-header { background: linear-gradient(135deg, #1E3A8A, #2563EB); color: #fff; padding: 28px; border-radius: 16px 16px 0 0; }
+    .detail-header h2 { font-size: 1.4rem; font-weight: 800; margin-bottom: 4px; }
+    .detail-body { padding: 24px 28px; }
+    .rooms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-top: 16px; }
+    .room-chip {
+      border: 1.5px solid var(--border); border-radius: 10px; padding: 14px;
+      font-size: 0.875rem;
+    }
+    .room-chip.available { border-color: var(--success); background: #ECFDF5; }
+    .room-chip.occupied { border-color: var(--border); background: var(--bg); opacity: 0.6; }
+
+    @media (max-width: 768px) {
+      .listings-header { padding: 32px 20px; }
+      .listings-body { padding: 20px; }
+      .nav-top { padding: 14px 20px; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="nav-top">
+    <a href="../index.html" class="nav-logo">Stay<span>Ease</span></a>
+    <div class="nav-auth" id="navAuth"></div>
+  </nav>
+
+  <div class="listings-header">
+    <h1>Find Your Perfect PG</h1>
+    <p>Browse verified PGs and rental properties in your city</p>
+    <div class="search-bar">
+      <input type="text" id="searchInput" placeholder="Search by name..."/>
+      <input type="text" id="cityInput" placeholder="City (e.g. Bangalore)"/>
+      <select id="typeFilter">
+        <option value="">All Types</option>
+        <option>PG</option><option>Apartment</option><option>Villa</option><option>Studio</option><option>Hostel</option>
+      </select>
+      <button class="btn-search" onclick="loadListings()">Search</button>
+    </div>
+  </div>
+
+  <div class="listings-body">
+    <div id="resultCount" class="result-count"></div>
+    <div id="listingsGrid"><div class="loading-overlay"><div class="spinner"></div></div></div>
+  </div>
+
+  <!-- Detail Modal -->
+  <div class="modal-overlay" id="detailOverlay">
+    <div class="modal" style="max-width:680px">
+      <div class="detail-modal-content" id="detailContent"></div>
+      <div style="padding:16px 28px 24px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border)">
+        <button class="btn btn-secondary" onclick="closeDetail()">Close</button>
+        <button class="btn btn-primary" id="enquireBtn" onclick="openEnquiry()">✉️ Enquire Now</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Enquiry Modal -->
+  <div class="modal-overlay" id="enquiryOverlay">
+    <div class="modal" style="max-width:480px">
+      <div style="padding:24px 28px 0">
+        <h3 style="font-size:1.1rem;font-weight:700;margin-bottom:4px">Enquire About This Property</h3>
+        <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:20px" id="enquiryPropertyName"></p>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <input id="eqName" type="text" placeholder="Your Name *" style="padding:10px 14px;border:1px solid var(--border);border-radius:8px;font-size:0.9rem;font-family:inherit"/>
+          <input id="eqEmail" type="email" placeholder="Email Address *" style="padding:10px 14px;border:1px solid var(--border);border-radius:8px;font-size:0.9rem;font-family:inherit"/>
+          <input id="eqPhone" type="tel" placeholder="Phone Number (optional)" style="padding:10px 14px;border:1px solid var(--border);border-radius:8px;font-size:0.9rem;font-family:inherit"/>
+          <textarea id="eqMessage" rows="4" placeholder="Your message / questions *" style="padding:10px 14px;border:1px solid var(--border);border-radius:8px;font-size:0.9rem;font-family:inherit;resize:vertical"></textarea>
+        </div>
+      </div>
+      <div style="padding:16px 28px 24px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border);margin-top:20px">
+        <button class="btn btn-secondary" onclick="closeEnquiry()">Cancel</button>
+        <button class="btn btn-primary" onclick="submitEnquiry()">Send Enquiry</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../js/api.js"></script>
+  <script>
+    const user = getUser();
+    const navAuth = document.getElementById('navAuth');
+    if (user && getToken()) {
+      navAuth.innerHTML = `<a href="${user.role === 'owner' ? 'owner-dashboard.html' : 'tenant-dashboard.html'}" class="btn btn-secondary btn-sm">Dashboard</a>`;
+    } else {
+      navAuth.innerHTML = `<a href="login.html" class="btn btn-secondary btn-sm" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.2)">Log In</a><a href="register.html" class="btn btn-primary btn-sm">Register</a>`;
+    }
+
+    let currentPropertyId = null;
+    let currentPropertyName = '';
+
+    async function loadListings() {
+      const search = document.getElementById('searchInput').value;
+      const city = document.getElementById('cityInput').value;
+      const type = document.getElementById('typeFilter').value;
+      let url = '/properties?';
+      if (search) url += `search=${encodeURIComponent(search)}&`;
+      if (city) url += `city=${encodeURIComponent(city)}&`;
+      if (type) url += `type=${encodeURIComponent(type)}`;
+      try {
+        const props = await api(url);
+        document.getElementById('resultCount').textContent = `${props.length} propert${props.length === 1 ? 'y' : 'ies'} found`;
+        const grid = document.getElementById('listingsGrid');
+        if (!props.length) {
+          grid.innerHTML = `<div class="empty-state" style="padding:80px 24px"><div style="font-size:3rem;margin-bottom:16px">🏘️</div><h3>No properties found</h3><p>Try a different city or search term.</p></div>`;
+          return;
+        }
+        grid.innerHTML = `<div class="grid-3">${props.map(p => `
+          <div class="property-card" style="cursor:pointer" onclick="openDetail('${p._id}')">
+            <div class="property-img" style="background:linear-gradient(135deg,#1E3A8A,#2563EB);overflow:hidden;position:relative;">
+              ${p.images && p.images.length
+                ? `<img src="${API_BASE.replace('/api','')}${p.images[0]}" style="width:100%;height:100%;object-fit:cover;position:absolute;top:0;left:0;" onerror="this.style.display='none'">`
+                : `<span style="font-size:2rem">🏢</span>`}
+            </div>
+            <div class="property-info">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start">
+                <div class="property-name">${p.name}</div>
+                <span class="badge badge-blue" style="flex-shrink:0;margin-left:8px">${p.type}</span>
+              </div>
+              <div class="property-address">📍 ${[p.address?.street, p.address?.city, p.address?.state].filter(Boolean).join(', ')}</div>
+              <div class="property-meta">
+                <span>🚪 ${p.totalRooms} rooms</span>
+                <span style="color:var(--success);font-weight:600">✓ ${p.availableRooms} available</span>
+              </div>
+              ${p.amenities?.length ? `<div style="margin-top:8px">${p.amenities.slice(0,3).map(a => `<span class="tag">${a}</span>`).join('')}${p.amenities.length > 3 ? `<span class="tag">+${p.amenities.length - 3}</span>` : ''}</div>` : ''}
+              <div style="margin-top:10px;font-size:0.8rem;color:var(--text-muted)">Owner: ${p.owner?.name || '—'} · ${p.owner?.phone || ''}</div>
+            </div>
+            <div class="property-actions">
+              <button class="btn btn-primary btn-sm" style="flex:1" onclick="event.stopPropagation();openDetail('${p._id}')">View Details</button>
+            </div>
+          </div>`).join('')}</div>`;
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function openDetail(id) {
+      currentPropertyId = id;
+      document.getElementById('detailOverlay').classList.add('open');
+      document.getElementById('detailContent').innerHTML = '<div class="loading-overlay"><div class="spinner"></div></div>';
+      try {
+        const p = await api(`/properties/${id}`);
+        currentPropertyName = p.name;
+        const availableRooms = (p.rooms || []).filter(r => r.status === 'Available');
+        document.getElementById('detailContent').innerHTML = `
+          ${p.images && p.images.length ? `
+            <img src="${API_BASE.replace('/api','')}${p.images[0]}"
+              style="width:100%;height:200px;object-fit:cover;border-radius:16px 16px 0 0;display:block;"
+              onerror="this.style.display='none'">` : ''}
+          <div class="detail-header">
+            <h2>${p.name}</h2>
+            <div style="font-size:0.875rem;opacity:.8;margin-bottom:12px">📍 ${[p.address?.street, p.address?.city, p.address?.state, p.address?.pincode].filter(Boolean).join(', ')}</div>
+            <div style="display:flex;gap:12px;flex-wrap:wrap">
+              <span style="background:rgba(255,255,255,0.15);padding:4px 12px;border-radius:99px;font-size:0.8rem">${p.type}</span>
+              <span style="background:rgba(255,255,255,0.15);padding:4px 12px;border-radius:99px;font-size:0.8rem">🚪 ${p.totalRooms} Rooms</span>
+              <span style="background:rgba(16,185,129,0.3);padding:4px 12px;border-radius:99px;font-size:0.8rem">✓ ${p.availableRooms} Available</span>
+            </div>
+          </div>
+          <div class="detail-body">
+            ${p.description ? `<p style="color:var(--text-muted);margin-bottom:16px;font-size:0.9rem">${p.description}</p>` : ''}
+            ${p.amenities?.length ? `
+              <div style="margin-bottom:16px">
+                <div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);margin-bottom:8px">AMENITIES</div>
+                <div>${p.amenities.map(a => `<span class="tag">${a}</span>`).join('')}</div>
+              </div>` : ''}
+            ${p.rules?.length ? `
+              <div style="margin-bottom:16px">
+                <div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);margin-bottom:8px">HOUSE RULES</div>
+                <ul style="padding-left:16px;font-size:0.875rem;color:var(--text-muted)">${p.rules.map(r => `<li>${r}</li>`).join('')}</ul>
+              </div>` : ''}
+            <div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);margin-bottom:8px">AVAILABLE ROOMS</div>
+            <div class="rooms-grid">
+              ${availableRooms.length ? availableRooms.map(r => `
+                <div class="room-chip available">
+                  <div style="font-weight:700">Room ${r.roomNumber}</div>
+                  <div style="font-size:0.78rem;color:#065F46">${r.type} · Floor ${r.floor}</div>
+                  <div style="font-size:0.9rem;font-weight:700;color:var(--primary);margin-top:4px">₹${r.rent?.toLocaleString('en-IN')}/mo</div>
+                  ${r.deposit ? `<div style="font-size:0.72rem;color:var(--text-muted)">Deposit: ₹${r.deposit?.toLocaleString('en-IN')}</div>` : ''}
+                </div>`).join('') : '<p style="color:var(--text-muted);font-size:0.875rem">No rooms available right now.</p>'}
+            </div>
+            <div style="margin-top:20px;padding:14px;background:var(--bg);border-radius:10px;font-size:0.875rem">
+              <strong>Contact Owner:</strong> ${p.owner?.name || '—'} &nbsp;|&nbsp; 📞 ${p.owner?.phone || '—'} &nbsp;|&nbsp; ✉️ ${p.owner?.email || '—'}
+            </div>
+          </div>`;
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    function closeDetail() {
+      document.getElementById('detailOverlay').classList.remove('open');
+      currentPropertyId = null;
+    }
+
+    function openEnquiry() {
+      if (!currentPropertyId) return;
+      if (user) {
+        document.getElementById('eqName').value = user.name || '';
+        document.getElementById('eqEmail').value = user.email || '';
+      }
+      document.getElementById('enquiryPropertyName').textContent = currentPropertyName;
+      document.getElementById('enquiryOverlay').classList.add('open');
+    }
+
+    function closeEnquiry() {
+      document.getElementById('enquiryOverlay').classList.remove('open');
+    }
+
+    async function submitEnquiry() {
+      const name    = document.getElementById('eqName').value.trim();
+      const email   = document.getElementById('eqEmail').value.trim();
+      const phone   = document.getElementById('eqPhone').value.trim();
+      const message = document.getElementById('eqMessage').value.trim();
+      if (!name || !email || !message) {
+        showToast('Please fill in name, email and message.', 'error');
+        return;
+      }
+      try {
+        await api('/enquiries', {
+          method: 'POST',
+          body: JSON.stringify({ propertyId: currentPropertyId, name, email, phone, message })
+        });
+        showToast('Enquiry sent! The owner will contact you soon. ✅', 'success');
+        closeEnquiry();
+        ['eqName','eqEmail','eqPhone','eqMessage'].forEach(id => document.getElementById(id).value = '');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    document.getElementById('detailOverlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeDetail(); });
+    document.getElementById('enquiryOverlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeEnquiry(); });
+    document.getElementById('searchInput').addEventListener('keydown', e => { if (e.key === 'Enter') loadListings(); });
+    document.getElementById('cityInput').addEventListener('keydown', e => { if (e.key === 'Enter') loadListings(); });
+
+    loadListings();
+  </script>
+</body>
+</html>

@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Payments – StayEase</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebarContainer"></div>
+  <div class="main-content">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button class="menu-toggle" onclick="menuToggle()">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <span class="topbar-title">Payments</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-primary" onclick="openModal()">+ Record Payment</button>
+      </div>
+    </div>
+    <div class="page-body">
+      <!-- Summary Cards -->
+      <div id="summaryCards" style="margin-bottom:20px"></div>
+
+      <div class="filters-bar">
+        <select class="filter-select" id="statusFilter" onchange="loadPayments()">
+          <option value="">All Status</option>
+          <option>Paid</option><option>Pending</option><option>Overdue</option><option>Partial</option>
+        </select>
+        <input type="month" id="monthFilter" class="filter-input" onchange="loadPayments()" style="max-width:180px"/>
+      </div>
+
+      <div class="card">
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr><th>Tenant</th><th>Room</th><th>Month</th><th>Amount</th><th>Method</th><th>Date</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="paymentsBody"><tr><td colspan="8" style="text-align:center;padding:40px;"><div class="spinner" style="margin:0 auto"></div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="modalTitle">Record Payment</span>
+      <button class="btn-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>Tenant *</label>
+        <select id="pTenant" onchange="fillTenantDetails()" required></select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Amount (₹) *</label>
+          <input type="number" id="pAmount" placeholder="8000"/>
+        </div>
+        <div class="form-group">
+          <label>Type</label>
+          <select id="pType">
+            <option>Rent</option><option>Deposit</option><option>Maintenance</option><option>Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Month (e.g. June 2025)</label>
+          <input type="text" id="pMonth" placeholder="June 2025"/>
+        </div>
+        <div class="form-group">
+          <label>Payment Date</label>
+          <input type="date" id="pDate"/>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Status</label>
+          <select id="pStatus">
+            <option>Paid</option><option>Pending</option><option>Overdue</option><option>Partial</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Payment Method</label>
+          <select id="pMethod">
+            <option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>Cheque</option><option>Online</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Transaction ID</label>
+        <input type="text" id="pTxn" placeholder="Optional"/>
+      </div>
+      <div class="form-group">
+        <label>Notes</label>
+        <textarea id="pNotes" placeholder="Optional notes..."></textarea>
+      </div>
+      <input type="hidden" id="pProperty"/>
+      <input type="hidden" id="pRoom"/>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="savePayment()" id="saveBtn">Save Payment</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+redirectIfNotAuth();
+document.getElementById('sidebarContainer').innerHTML = ownerSidebar();
+setActivePage('payments');
+
+let allTenants = [], editingId = null;
+const statusMap = { Paid: 'green', Pending: 'yellow', Overdue: 'red', Partial: 'orange' };
+function statusBadge(s) { return `<span class="badge badge-${statusMap[s] || 'gray'}">${s}</span>`; }
+
+const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const now = new Date();
+document.getElementById('pMonth').value = `${months[now.getMonth()]} ${now.getFullYear()}`;
+document.getElementById('pDate').value = now.toISOString().split('T')[0];
+
+async function init() {
+  // Load summary
+  const summary = await api('/payments/summary');
+  document.getElementById('summaryCards').innerHTML = `
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-icon green">${iconCash()}</div><div><div class="stat-value">${formatCurrency(summary.totalCollected)}</div><div class="stat-label">Total Collected</div></div></div>
+      <div class="stat-card"><div class="stat-icon orange">${iconCash()}</div><div><div class="stat-value">${formatCurrency(summary.totalPending)}</div><div class="stat-label">Pending</div></div></div>
+      <div class="stat-card"><div class="stat-icon red">${iconCash()}</div><div><div class="stat-value">${formatCurrency(summary.totalOverdue)}</div><div class="stat-label">Overdue</div></div></div>
+    </div>`;
+
+  // Load tenants for dropdown
+  allTenants = await api('/tenants?status=Active');
+  const sel = document.getElementById('pTenant');
+  sel.innerHTML = '<option value="">Select tenant</option>';
+  allTenants.forEach(t => sel.innerHTML += `<option value="${t._id}" data-property="${t.property?._id || t.property}" data-room="${t.room?._id || t.room}" data-rent="${t.monthlyRent}">${t.user?.name} – Room ${t.room?.roomNumber || ''}</option>`);
+
+  loadPayments();
+}
+
+function fillTenantDetails() {
+  const sel = document.getElementById('pTenant');
+  const opt = sel.options[sel.selectedIndex];
+  document.getElementById('pProperty').value = opt.dataset.property || '';
+  document.getElementById('pRoom').value = opt.dataset.room || '';
+  if (opt.dataset.rent) document.getElementById('pAmount').value = opt.dataset.rent;
+}
+
+async function loadPayments() {
+  const status = document.getElementById('statusFilter').value;
+  const month = document.getElementById('monthFilter').value;
+  let url = '/payments?';
+  if (status) url += `status=${status}&`;
+  if (month) {
+    const d = new Date(month);
+    url += `month=${months[d.getMonth()]}+${d.getFullYear()}&`;
+  }
+  try {
+    const payments = await api(url);
+    const tbody = document.getElementById('paymentsBody');
+    if (!payments.length) {
+      tbody.innerHTML = `<tr><td colspan="8"><div class="empty-state">${iconCash()}<h3>No payments found</h3><p>Record a payment to get started.</p></div></td></tr>`;
+      return;
+    }
+    tbody.innerHTML = payments.map(p => `
+      <tr>
+        <td>
+          <div style="font-weight:600">${p.tenant?.user?.name || '—'}</div>
+          <div style="font-size:0.75rem;color:var(--text-muted)">${p.tenant?.user?.phone || ''}</div>
+        </td>
+        <td>${p.room?.roomNumber || '—'}</td>
+        <td>${p.month || '—'}</td>
+        <td style="font-weight:700;color:var(--primary)">${formatCurrency(p.amount)}</td>
+        <td>${p.paymentMethod}</td>
+        <td>${formatDate(p.paymentDate)}</td>
+        <td>${statusBadge(p.status)}</td>
+        <td>
+          <button class="btn btn-secondary btn-sm" onclick="editPayment('${p._id}')">Edit</button>
+          <button class="btn btn-danger btn-sm" onclick="deletePayment('${p._id}')">Delete</button>
+        </td>
+      </tr>`).join('');
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+function openModal(id = null) {
+  editingId = id;
+  document.getElementById('modalTitle').textContent = id ? 'Edit Payment' : 'Record Payment';
+  if (!id) {
+    document.getElementById('pTenant').value = '';
+    document.getElementById('pAmount').value = '';
+    document.getElementById('pType').value = 'Rent';
+    document.getElementById('pStatus').value = 'Paid';
+    document.getElementById('pMethod').value = 'Cash';
+    document.getElementById('pTxn').value = '';
+    document.getElementById('pNotes').value = '';
+  }
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function closeModal() { document.getElementById('modalOverlay').classList.remove('open'); editingId = null; }
+
+async function editPayment(id) {
+  try {
+    const payments = await api('/payments');
+    const p = payments.find(x => x._id === id);
+    if (!p) return;
+    document.getElementById('pAmount').value = p.amount;
+    document.getElementById('pType').value = p.type;
+    document.getElementById('pMonth').value = p.month || '';
+    document.getElementById('pDate').value = new Date(p.paymentDate).toISOString().split('T')[0];
+    document.getElementById('pStatus').value = p.status;
+    document.getElementById('pMethod').value = p.paymentMethod;
+    document.getElementById('pTxn').value = p.transactionId || '';
+    document.getElementById('pNotes').value = p.notes || '';
+    openModal(id);
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function savePayment() {
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+  const body = {
+    tenant: document.getElementById('pTenant').value,
+    property: document.getElementById('pProperty').value,
+    room: document.getElementById('pRoom').value,
+    amount: Number(document.getElementById('pAmount').value),
+    type: document.getElementById('pType').value,
+    month: document.getElementById('pMonth').value,
+    paymentDate: document.getElementById('pDate').value,
+    status: document.getElementById('pStatus').value,
+    paymentMethod: document.getElementById('pMethod').value,
+    transactionId: document.getElementById('pTxn').value,
+    notes: document.getElementById('pNotes').value
+  };
+  try {
+    if (editingId) await api(`/payments/${editingId}`, { method: 'PUT', body });
+    else await api('/payments', { method: 'POST', body });
+    showToast('Payment saved!');
+    closeModal();
+    init();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = 'Save Payment'; }
+}
+
+async function deletePayment(id) {
+  if (!confirm('Delete this payment record?')) return;
+  try {
+    await api(`/payments/${id}`, { method: 'DELETE' });
+    showToast('Payment deleted.');
+    init();
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+document.getElementById('modalOverlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeModal(); });
+init();
+</script>
+</body>
+</html>

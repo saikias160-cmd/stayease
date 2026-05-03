@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>My Room – StayEase</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebarContainer"></div>
+  <div class="main-content">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button class="menu-toggle" onclick="menuToggle()">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <span class="topbar-title">My Room & Property</span>
+      </div>
+    </div>
+    <div class="page-body" id="pageBody">
+      <div class="loading-overlay"><div class="spinner"></div></div>
+    </div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+redirectIfNotAuth();
+document.getElementById('sidebarContainer').innerHTML = tenantSidebar();
+setActivePage('my-room');
+
+async function loadMyRoom() {
+  try {
+    const data = await api('/dashboard/tenant');
+    const el = document.getElementById('pageBody');
+    if (!data.hasTenancy) {
+      el.innerHTML = `<div class="empty-state">${iconDoor()}<h3>No Active Tenancy</h3><p>You haven't been assigned a room yet.</p><a href="listings.html" class="btn btn-primary" style="margin-top:16px">Browse PGs</a></div>`;
+      return;
+    }
+    const { tenant } = data;
+    const r = tenant.room;
+    const p = tenant.property;
+    el.innerHTML = `
+      <div class="grid-2" style="margin-bottom:20px">
+        <div class="card">
+          <div class="card-header"><span class="card-title">🚪 Room Details</span></div>
+          <div class="card-body">
+            <div style="text-align:center;padding:20px 0 12px">
+              <div style="font-size:3rem;margin-bottom:8px">🛏️</div>
+              <div style="font-size:2rem;font-weight:800;font-family:'Fraunces',serif">Room ${r?.roomNumber}</div>
+              <div style="color:var(--text-muted);margin-top:4px">${r?.type} · Floor ${r?.floor}</div>
+            </div>
+            <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
+            <div style="display:flex;flex-direction:column;gap:12px;font-size:0.9rem">
+              <div style="display:flex;justify-content:space-between"><span style="color:var(--text-muted)">Monthly Rent</span><strong style="color:var(--primary);font-size:1rem">${formatCurrency(tenant.monthlyRent)}/mo</strong></div>
+              <div style="display:flex;justify-content:space-between"><span style="color:var(--text-muted)">Security Deposit</span><strong>${formatCurrency(tenant.depositPaid)}</strong></div>
+              <div style="display:flex;justify-content:space-between"><span style="color:var(--text-muted)">Tenancy Status</span><span class="badge badge-green">${tenant.status}</span></div>
+              <div style="display:flex;justify-content:space-between"><span style="color:var(--text-muted)">Join Date</span><strong>${formatDate(tenant.joinDate)}</strong></div>
+              ${tenant.leaveDate ? `<div style="display:flex;justify-content:space-between"><span style="color:var(--text-muted)">Leave Date</span><strong>${formatDate(tenant.leaveDate)}</strong></div>` : ''}
+            </div>
+            ${r?.amenities?.length ? `
+              <div style="margin-top:16px">
+                <div style="font-size:0.75rem;font-weight:700;color:var(--text-muted);margin-bottom:8px">ROOM AMENITIES</div>
+                <div>${r.amenities.map(a => `<span class="tag">${a}</span>`).join('')}</div>
+              </div>` : ''}
+          </div>
+        </div>
+
+        <div>
+          <div class="card" style="margin-bottom:16px">
+            <div class="card-header"><span class="card-title">🏢 Property Info</span></div>
+            <div class="card-body">
+              <div style="font-weight:700;font-size:1.05rem;margin-bottom:6px">${p?.name}</div>
+              <div style="font-size:0.875rem;color:var(--text-muted);margin-bottom:12px">
+                📍 ${[p?.address?.street, p?.address?.city, p?.address?.state, p?.address?.pincode].filter(Boolean).join(', ')}
+              </div>
+              ${p?.amenities?.length ? `
+                <div style="font-size:0.75rem;font-weight:700;color:var(--text-muted);margin-bottom:8px">AMENITIES</div>
+                <div style="margin-bottom:12px">${p.amenities.map(a => `<span class="tag">${a}</span>`).join('')}</div>` : ''}
+              ${p?.rules?.length ? `
+                <div style="font-size:0.75rem;font-weight:700;color:var(--text-muted);margin-bottom:8px">HOUSE RULES</div>
+                <ul style="font-size:0.8rem;padding-left:16px;color:var(--text-muted)">${p.rules.map(r => `<li>${r}</li>`).join('')}</ul>` : ''}
+            </div>
+          </div>
+
+          ${tenant.emergencyContact?.name ? `
+            <div class="card">
+              <div class="card-header"><span class="card-title">🆘 Emergency Contact</span></div>
+              <div class="card-body">
+                <div style="font-size:0.9rem;display:flex;flex-direction:column;gap:8px">
+                  <div style="display:flex;justify-content:space-between"><span style="color:var(--text-muted)">Name</span><strong>${tenant.emergencyContact.name}</strong></div>
+                  <div style="display:flex;justify-content:space-between"><span style="color:var(--text-muted)">Phone</span><strong>${tenant.emergencyContact.phone || '—'}</strong></div>
+                  <div style="display:flex;justify-content:space-between"><span style="color:var(--text-muted)">Relation</span><strong>${tenant.emergencyContact.relation || '—'}</strong></div>
+                </div>
+              </div>
+            </div>` : ''}
+        </div>
+      </div>
+
+      <div class="alert alert-info">
+        💡 <strong>Need help?</strong> Submit a maintenance request if something needs fixing in your room.
+        <a href="my-maintenance.html" style="color:var(--primary);font-weight:600;margin-left:8px">Submit Request →</a>
+      </div>`;
+  } catch (err) {
+    document.getElementById('pageBody').innerHTML = `<div class="alert alert-danger">${err.message}</div>`;
+  }
+}
+
+loadMyRoom();
+</script>
+</body>
+</html>

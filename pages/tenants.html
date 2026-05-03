@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Tenants – StayEase</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebarContainer"></div>
+  <div class="main-content">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button class="menu-toggle" onclick="menuToggle()">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <span class="topbar-title">Tenants</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-primary" onclick="openModal()">+ Add Tenant</button>
+      </div>
+    </div>
+    <div class="page-body">
+      <div class="filters-bar">
+        <input type="text" class="filter-input" placeholder="Search by name or email..." id="searchInput" oninput="filterTenants()"/>
+        <select class="filter-select" id="statusFilter" onchange="filterTenants()">
+          <option value="">All Status</option>
+          <option>Active</option><option>Inactive</option><option>Notice Period</option>
+        </select>
+      </div>
+      <div class="card">
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr><th>Tenant</th><th>Property</th><th>Room</th><th>Join Date</th><th>Rent</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="tenantsBody">
+              <tr><td colspan="7" style="text-align:center;padding:40px;"><div class="spinner" style="margin:0 auto"></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add Tenant Modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal" style="max-width:640px">
+    <div class="modal-header">
+      <span class="modal-title">Add New Tenant</span>
+      <button class="btn-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="alert alert-info" style="margin-bottom:16px">
+        💡 A tenant login account will be created automatically. Default password: <strong>tenant@123</strong>
+      </div>
+
+      <div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);letter-spacing:1px;margin-bottom:12px">TENANT DETAILS</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Full Name *</label>
+          <input type="text" id="tName" placeholder="Tenant full name" required/>
+        </div>
+        <div class="form-group">
+          <label>Email *</label>
+          <input type="email" id="tEmail" placeholder="tenant@email.com" required/>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Phone</label>
+          <input type="tel" id="tPhone" placeholder="10-digit phone"/>
+        </div>
+        <div class="form-group">
+          <label>Custom Password (optional)</label>
+          <input type="password" id="tPassword" placeholder="Leave blank for tenant@123"/>
+        </div>
+      </div>
+
+      <div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);letter-spacing:1px;margin:16px 0 12px">ROOM BOOKING</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Property *</label>
+          <select id="tProperty" onchange="loadRoomsForProperty()" required>
+            <option value="">— Select Property —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Room *</label>
+          <select id="tRoom" required>
+            <option value="">— Select Property First —</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Monthly Rent (₹) *</label>
+          <input type="number" id="tRent" placeholder="e.g. 8000" min="1" required/>
+        </div>
+        <div class="form-group">
+          <label>Security Deposit (₹)</label>
+          <input type="number" id="tDeposit" placeholder="e.g. 16000" min="0"/>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Join Date</label>
+        <input type="date" id="tJoinDate"/>
+      </div>
+
+      <div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);letter-spacing:1px;margin:16px 0 12px">EMERGENCY CONTACT (OPTIONAL)</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Name</label>
+          <input type="text" id="tEcName" placeholder="Contact name"/>
+        </div>
+        <div class="form-group">
+          <label>Phone</label>
+          <input type="tel" id="tEcPhone" placeholder="Contact phone"/>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Relation</label>
+        <input type="text" id="tEcRelation" placeholder="e.g. Father, Mother, Spouse"/>
+      </div>
+
+      <div id="bookingError" class="alert alert-danger" style="display:none;margin-top:8px"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveTenant()" id="saveBtn">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+        Add Tenant & Book Room
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Status Update Modal -->
+<div class="modal-overlay" id="statusModalOverlay">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header">
+      <span class="modal-title">Update Tenant Status</span>
+      <button class="btn-close" onclick="closeStatusModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>New Status</label>
+        <select id="newStatus">
+          <option>Active</option>
+          <option>Notice Period</option>
+          <option>Inactive</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Notes / Reason</label>
+        <textarea id="statusNotes" placeholder="Add a note (optional)..."></textarea>
+      </div>
+      <div class="alert alert-warning" id="inactiveWarning" style="display:none">
+        ⚠️ Marking as <strong>Inactive</strong> will automatically free up the room.
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeStatusModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="updateStatus()">Update Status</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+redirectIfNotAuth();
+document.getElementById('sidebarContainer').innerHTML = ownerSidebar();
+setActivePage('tenants');
+
+let allTenants = [];
+let properties = [];
+let statusId = null;
+const API_BASE_URL = 'http://localhost:5000/api';
+
+const statusBadgeMap = { Active: 'green', Inactive: 'gray', 'Notice Period': 'yellow' };
+function statusBadge(s) { return `<span class="badge badge-${statusBadgeMap[s] || 'gray'}">${s}</span>`; }
+
+async function init() {
+  try {
+    properties = await api('/properties/my');
+    const sel = document.getElementById('tProperty');
+    sel.innerHTML = '<option value="">— Select Property —</option>';
+    properties.forEach(p => {
+      sel.innerHTML += `<option value="${p._id}">${p.name} (${p.address?.city || ''})</option>`;
+    });
+    document.getElementById('tJoinDate').value = new Date().toISOString().split('T')[0];
+  } catch (err) {
+    showToast('Failed to load properties: ' + err.message, 'error');
+  }
+  loadTenants();
+}
+
+async function loadTenants() {
+  try {
+    allTenants = await api('/tenants');
+    renderTenants(allTenants);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+function renderTenants(tenants) {
+  const tbody = document.getElementById('tenantsBody');
+  if (!tenants.length) {
+    tbody.innerHTML = `<tr><td colspan="7">
+      <div class="empty-state">
+        <svg width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
+        <h3>No tenants yet</h3>
+        <p>Click "Add Tenant" to book a room for your first tenant.</p>
+        <button class="btn btn-primary" style="margin-top:16px" onclick="openModal()">+ Add Tenant</button>
+      </div>
+    </td></tr>`;
+    return;
+  }
+  tbody.innerHTML = tenants.map(t => `
+    <tr>
+      <td>
+        <div style="font-weight:600">${t.user?.name || '—'}</div>
+        <div style="font-size:0.75rem;color:var(--text-muted)">${t.user?.email || ''}</div>
+        <div style="font-size:0.75rem;color:var(--text-muted)">${t.user?.phone || ''}</div>
+      </td>
+      <td>${t.property?.name || '—'}</td>
+      <td>
+        <div style="font-weight:600">Room ${t.room?.roomNumber || '—'}</div>
+        <div style="font-size:0.75rem;color:var(--text-muted)">${t.room?.type || ''} · Floor ${t.room?.floor || ''}</div>
+      </td>
+      <td>${formatDate(t.joinDate)}</td>
+      <td>
+        <div style="font-weight:700;color:var(--primary)">${formatCurrency(t.monthlyRent)}</div>
+        <div style="font-size:0.75rem;color:var(--text-muted)">Deposit: ${formatCurrency(t.depositPaid)}</div>
+      </td>
+      <td>${statusBadge(t.status)}</td>
+      <td style="white-space:nowrap">
+        <button class="btn btn-secondary btn-sm" onclick="openStatusModal('${t._id}','${t.status}')">Status</button>
+        <button class="btn btn-danger btn-sm" style="margin-left:4px" onclick="deleteTenant('${t._id}','${t.user?.name || ''}')">Remove</button>
+      </td>
+    </tr>`).join('');
+}
+
+function filterTenants() {
+  const q = document.getElementById('searchInput').value.toLowerCase();
+  const status = document.getElementById('statusFilter').value;
+  renderTenants(allTenants.filter(t => {
+    const matchQ = !q || t.user?.name?.toLowerCase().includes(q) || t.user?.email?.toLowerCase().includes(q);
+    const matchS = !status || t.status === status;
+    return matchQ && matchS;
+  }));
+}
+
+async function loadRoomsForProperty() {
+  const pid = document.getElementById('tProperty').value;
+  const roomSel = document.getElementById('tRoom');
+  roomSel.innerHTML = '<option value="">Loading rooms...</option>';
+  if (!pid) {
+    roomSel.innerHTML = '<option value="">— Select Property First —</option>';
+    return;
+  }
+  try {
+    // Use the dedicated available-rooms endpoint
+    const rooms = await api(`/tenants/rooms/available?property=${pid}`);
+    if (!rooms.length) {
+      roomSel.innerHTML = '<option value="">No available rooms in this property</option>';
+      return;
+    }
+    roomSel.innerHTML = '<option value="">— Select Room —</option>';
+    rooms.forEach(r => {
+      roomSel.innerHTML += `<option value="${r._id}" data-rent="${r.rent}">
+        Room ${r.roomNumber} — ${r.type}, Floor ${r.floor} (${formatCurrency(r.rent)}/mo)
+      </option>`;
+    });
+    // Auto-fill rent on room select
+    roomSel.onchange = () => {
+      const opt = roomSel.options[roomSel.selectedIndex];
+      if (opt && opt.dataset.rent) document.getElementById('tRent').value = opt.dataset.rent;
+    };
+  } catch (err) {
+    roomSel.innerHTML = '<option value="">Failed to load rooms</option>';
+    showToast('Could not load rooms: ' + err.message, 'error');
+  }
+}
+
+function openModal() {
+  document.getElementById('tName').value = '';
+  document.getElementById('tEmail').value = '';
+  document.getElementById('tPhone').value = '';
+  document.getElementById('tPassword').value = '';
+  document.getElementById('tProperty').value = '';
+  document.getElementById('tRoom').innerHTML = '<option value="">— Select Property First —</option>';
+  document.getElementById('tRent').value = '';
+  document.getElementById('tDeposit').value = '';
+  document.getElementById('tJoinDate').value = new Date().toISOString().split('T')[0];
+  document.getElementById('tEcName').value = '';
+  document.getElementById('tEcPhone').value = '';
+  document.getElementById('tEcRelation').value = '';
+  document.getElementById('bookingError').style.display = 'none';
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function closeModal() { document.getElementById('modalOverlay').classList.remove('open'); }
+
+async function saveTenant() {
+  const errEl = document.getElementById('bookingError');
+  errEl.style.display = 'none';
+
+  const name = document.getElementById('tName').value.trim();
+  const email = document.getElementById('tEmail').value.trim();
+  const propertyId = document.getElementById('tProperty').value;
+  const roomId = document.getElementById('tRoom').value;
+  const monthlyRent = document.getElementById('tRent').value;
+
+  // Client-side validation
+  if (!name) { errEl.textContent = 'Please enter tenant name.'; errEl.style.display = 'block'; return; }
+  if (!email) { errEl.textContent = 'Please enter tenant email.'; errEl.style.display = 'block'; return; }
+  if (!propertyId) { errEl.textContent = 'Please select a property.'; errEl.style.display = 'block'; return; }
+  if (!roomId) { errEl.textContent = 'Please select a room.'; errEl.style.display = 'block'; return; }
+  if (!monthlyRent || Number(monthlyRent) <= 0) { errEl.textContent = 'Please enter a valid monthly rent.'; errEl.style.display = 'block'; return; }
+
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner" style="width:16px;height:16px;border-width:2px;margin:0"></div> Booking...';
+
+  try {
+    await api('/tenants', {
+      method: 'POST',
+      body: {
+        name,
+        email,
+        phone: document.getElementById('tPhone').value.trim(),
+        password: document.getElementById('tPassword').value || undefined,
+        propertyId,
+        roomId,
+        monthlyRent: Number(monthlyRent),
+        depositPaid: Number(document.getElementById('tDeposit').value) || 0,
+        joinDate: document.getElementById('tJoinDate').value,
+        emergencyContact: {
+          name: document.getElementById('tEcName').value,
+          phone: document.getElementById('tEcPhone').value,
+          relation: document.getElementById('tEcRelation').value
+        }
+      }
+    });
+    showToast('✅ Tenant added & room booked successfully!');
+    closeModal();
+    loadTenants();
+  } catch (err) {
+    errEl.textContent = '❌ ' + err.message;
+    errEl.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg> Add Tenant & Book Room';
+  }
+}
+
+function openStatusModal(id, currentStatus) {
+  statusId = id;
+  document.getElementById('newStatus').value = currentStatus;
+  document.getElementById('statusNotes').value = '';
+  document.getElementById('inactiveWarning').style.display = 'none';
+  document.getElementById('newStatus').onchange = function() {
+    document.getElementById('inactiveWarning').style.display = this.value === 'Inactive' ? 'block' : 'none';
+  };
+  document.getElementById('statusModalOverlay').classList.add('open');
+}
+
+function closeStatusModal() { document.getElementById('statusModalOverlay').classList.remove('open'); statusId = null; }
+
+async function updateStatus() {
+  try {
+    await api(`/tenants/${statusId}`, {
+      method: 'PUT',
+      body: { status: document.getElementById('newStatus').value, notes: document.getElementById('statusNotes').value }
+    });
+    showToast('Status updated successfully!');
+    closeStatusModal();
+    loadTenants();
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function deleteTenant(id, name) {
+  if (!confirm(`Remove tenant "${name}"? Their room will be freed up.`)) return;
+  try {
+    await api(`/tenants/${id}`, { method: 'DELETE' });
+    showToast('Tenant removed and room freed up.');
+    loadTenants();
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+document.querySelectorAll('.modal-overlay').forEach(el => {
+  el.addEventListener('click', e => { if (e.target === el) el.classList.remove('open'); });
+});
+
+init();
+</script>
+</body>
+</html>
